@@ -66,3 +66,44 @@ def make_video(photo, audio, smooth=DEFAULT_CHOICE, out_dir=None, runner=run.mai
     if code != 0 or not out.is_file():
         return None, log or f"The runner stopped with exit code {code}."
     return str(out), log or "Done."
+
+
+def build_ui():
+    """Create the Gradio page. Gradio is imported here so the rest works without it."""
+    try:
+        import gradio as gr
+    except ImportError as e:
+        raise RuntimeError("The demo needs Gradio: pip install -r requirements-demo.txt") from e
+
+    with gr.Blocks(title="EchoFace demo") as ui:
+        gr.Markdown(
+            "# EchoFace demo\n"
+            "Upload a face photo and a speech clip (first 30 seconds are used). "
+            "On CPU this can take several minutes."
+        )
+        with gr.Row():
+            with gr.Column():
+                photo = gr.Image(type="filepath", label="Photo (.jpg or .png)")
+                audio = gr.Audio(type="filepath", label="Speech audio")
+                smooth = gr.Radio(list(SMOOTH_CHOICES), value=DEFAULT_CHOICE, label="Mouth smoothing")
+                go = gr.Button("Make video", variant="primary")
+            with gr.Column():
+                video = gr.Video(label="Result")
+                log = gr.Textbox(label="Log", lines=8, interactive=False)
+        go.click(make_video, inputs=[photo, audio, smooth], outputs=[video, log])
+    return ui
+
+
+def main(argv=None):
+    import argparse
+
+    p = argparse.ArgumentParser(prog="python -m src.app.demo", description="Start the EchoFace demo.")
+    p.add_argument("--port", type=int, default=7860)
+    p.add_argument("--host", default="127.0.0.1", help="Use 0.0.0.0 only if you want other machines to reach it")
+    args = p.parse_args(argv)
+    build_ui().queue().launch(server_name=args.host, server_port=args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
