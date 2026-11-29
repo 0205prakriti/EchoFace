@@ -68,6 +68,19 @@ pip install pytest
 python -m pytest -q
 ```
 
+## Local demo app
+
+A small page where you upload a photo and an audio file, pick the smoothing and get the video.
+It calls the one-command runner underneath, so the checkpoint and Wav2Lip folder rules are the same.
+
+```bash
+pip install -r requirements-demo.txt
+python -m src.app.demo            # then open http://127.0.0.1:7860
+```
+
+Use `--port` to change the port. It only listens on your own machine unless you pass `--host 0.0.0.0`.
+On CPU a clip takes several minutes. Errors from the runner show up in the log box.
+
 ## How it fits together
 
 ```
@@ -128,7 +141,7 @@ was not measured. Judging real-photo quality by eye has not been done.
 - [ ] Phase 4: Train a SyncNet-style sync discriminator (needs dataset access)
 - [ ] Phase 5: Real-time inference (needs measurements on a real GPU)
 
-Next small steps: a local demo app, a batch evaluation harness, wiring the one-euro filter
+Next small steps: a batch evaluation harness, wiring the one-euro filter
 and the feathered paste into the runner, and measuring lip sync at each smoothing setting.
 
 ## Repository layout
@@ -136,6 +149,7 @@ and the feathered paste into the runner, and measuring lip sync at each smoothin
 echoface/
 ├── notebooks/    # Colab notebooks
 ├── src/
+│   ├── app/         # local Gradio demo
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
 │   ├── preprocess/  # audio and photo checks
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
