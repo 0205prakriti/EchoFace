@@ -81,6 +81,19 @@ python -m src.app.demo            # then open http://127.0.0.1:7860
 Use `--port` to change the port. It only listens on your own machine unless you pass `--host 0.0.0.0`.
 On CPU a clip takes several minutes. Errors from the runner show up in the log box.
 
+## Evaluation harness
+
+Put pairs in one folder with matching names (`anna.jpg` + `anna.wav`), then:
+
+```bash
+python -m src.eval.harness my_pairs/ --out-dir eval_out
+python -m src.eval.harness eval_out/ --measure-only    # re-measure videos you already have
+```
+
+It writes `results.csv` (jitter, acceleration, motion per video) and prints a mean, median, min and max summary.
+A pair that fails is reported and skipped; the rest still get measured. This needs the Wav2Lip checkpoint like the runner does.
+It has been tested with a fake runner and synthetic videos only, not with real Wav2Lip output.
+
 ## How it fits together
 
 ```
@@ -150,6 +163,7 @@ echoface/
 ├── notebooks/    # Colab notebooks
 ├── src/
 │   ├── app/         # local Gradio demo
+│   ├── eval/        # evaluation harness (jitter CSV)
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
 │   ├── preprocess/  # audio and photo checks
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)

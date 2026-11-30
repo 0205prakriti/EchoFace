@@ -22,7 +22,7 @@ A scheduled run picks the **first unchecked item** below, builds it, tests it, t
 - [x] **7. Feathered mouth blend.** Replace the hard paste of the mouth patch with a feathered mask to soften the seam. Add a seam metric and test it.
 - [x] **8. README rewrite.** Accurate, easy to skim: what works, a quick start, an architecture diagram, results, and an honest roadmap.
 - [x] **9. Local demo app.** A small Gradio app: upload a photo and audio, choose smoothing, see the video. Runs the one-command runner underneath. Document how to start it.
-- [ ] **10. Evaluation harness.** Run a folder of photo and audio pairs, write a CSV of jitter and acceleration per result, and summarise it.
+- [x] **10. Evaluation harness.** Run a folder of photo and audio pairs, write a CSV of jitter and acceleration per result, and summarise it.
 - [ ] **11. Doctor command.** `python -m src.doctor` checks ffmpeg, Python packages, the Wav2Lip folder and the checkpoint, and prints one clear pass/fail line each with a fix hint. Tests mock the checks.
 - [ ] **12. Config file.** Optional `echoface.toml` for default smoothing, checkpoint and Wav2Lip folder; command-line flags override it. Tests cover precedence and a bad file.
 - [ ] **13. Photo auto-prepare.** `src/preprocess/photo_prepare.py` crops to a square around the face (detector passed in, mocked in tests) and resizes. Wire it into the runner behind `--auto-crop`.
