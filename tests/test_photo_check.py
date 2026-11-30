@@ -98,6 +98,6 @@ def test_cli_reports_unreadable_file(tmp_path, capsys):
 
 
 def test_default_detector_skips_when_opencv_has_no_cascade(monkeypatch):
-    monkeypatch.delattr(photo_check.cv2, "CascadeClassifier")
+    monkeypatch.delattr(photo_check.cv2, "CascadeClassifier", raising=False)
     assert photo_check.haar_detector(_textured()) is None
     assert photo_check.check_faces(_textured()) == []
