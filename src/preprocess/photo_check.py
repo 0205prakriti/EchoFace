@@ -75,12 +75,17 @@ def check_image(img):
 def haar_detector(img):
     """Default face detector: OpenCV's Haar cascade. Returns a list of boxes.
 
-    Returns None when the cascade file is not available, so the caller can skip
+    Returns None when the cascade or its file is not available, so the caller can skip
     the face check instead of reporting a false "no face".
     """
-    path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    cascade = cv2.CascadeClassifier(path)
-    if cascade.empty():
+    try:
+        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        cascade = cv2.CascadeClassifier(path)
+        if cascade.empty():
+            return None
+    except AttributeError:
+        # Some OpenCV installs (for example a mixed headless/full install) lack
+        # the classifier or the data folder. Skip the face check, do not crash.
         return None
     gray = np.clip(_gray(img), 0, 255).astype(np.uint8)
     boxes = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48))

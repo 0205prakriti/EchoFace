@@ -95,3 +95,9 @@ def test_cli_prints_warnings(tmp_path, capsys):
 def test_cli_reports_unreadable_file(tmp_path, capsys):
     assert photo_check.main([str(tmp_path / "missing.jpg")]) == 2
     assert "could not read" in capsys.readouterr().err
+
+
+def test_default_detector_skips_when_opencv_has_no_cascade(monkeypatch):
+    monkeypatch.delattr(photo_check.cv2, "CascadeClassifier")
+    assert photo_check.haar_detector(_textured()) is None
+    assert photo_check.check_faces(_textured()) == []
