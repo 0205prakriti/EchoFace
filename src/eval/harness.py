@@ -7,11 +7,15 @@ The numbers use the same definitions as scripts/measure_mouth_jitter.py:
 Lower jitter at similar motion means a steadier mouth.
 """
 import csv
+import pathlib
 import statistics
 
 import cv2
 import numpy as np
 
+from src.inference import run as runner
+
+AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
 FIELDS = ["name", "frames", "jitter", "accel", "motion", "jitter_per_motion"]
 
 
@@ -83,3 +87,51 @@ def format_summary(rows):
         lines.append(f"{key:<18} mean {d['mean']:.3f}  median {d['median']:.3f}  "
                      f"min {d['min']:.3f}  max {d['max']:.3f}")
     return "\n".join(lines)
+
+
+def find_pairs(folder):
+    """Match photos and audio files that share a file name stem (face1.jpg + face1.wav).
+
+    Returns (pairs, unmatched): pairs is a sorted list of (stem, photo, audio);
+    unmatched lists files that found no partner. Sub-folders are not searched.
+    """
+    photos, audios = {}, {}
+    for p in sorted(pathlib.Path(folder).iterdir()):
+        if not p.is_file():
+            continue
+        suffix = p.suffix.lower()
+        if suffix in runner.PHOTO_SUFFIXES:
+            photos.setdefault(p.stem, p)
+        elif suffix in AUDIO_SUFFIXES:
+            audios.setdefault(p.stem, p)
+    pairs = [(s, photos[s], audios[s]) for s in sorted(photos.keys() & audios.keys())]
+    unmatched = sorted(str(p) for s, p in {**photos, **audios}.items() if s not in photos.keys() & audios.keys())
+    return pairs, unmatched
+
+
+def generate(pairs, out_dir, smooth=0.7, extra_args=(), run_main=runner.main):
+    """Run the one-command runner for every pair. Returns {stem: video path or None}."""
+    out_dir = pathlib.Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results = {}
+    for stem, photo, audio in pairs:
+        out = out_dir / f"{stem}.mp4"
+        argv = ["--photo", str(photo), "--audio", str(audio), "--out", str(out),
+                "--smooth", str(smooth), *extra_args]
+        code = run_main(argv)
+        results[stem] = out if code == 0 and out.exists() else None
+    return results
+
+
+def evaluate_videos(videos, region=None):
+    """Measure each video. A video that cannot be read gets an error entry, not a crash.
+
+    videos: {name: path}. Returns (rows, errors) where errors is {name: message}.
+    """
+    rows, errors = [], {}
+    for name, path in videos.items():
+        try:
+            rows.append({"name": name, **video_metrics(path, region)})
+        except (ValueError, OSError) as e:
+            errors[name] = str(e)
+    return rows, errors
