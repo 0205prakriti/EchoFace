@@ -6,8 +6,10 @@ The numbers use the same definitions as scripts/measure_mouth_jitter.py:
   motion  how far the mouth moves over the clip
 Lower jitter at similar motion means a steadier mouth.
 """
+import argparse
 import csv
 import pathlib
+import sys
 import statistics
 
 import cv2
@@ -135,3 +137,61 @@ def evaluate_videos(videos, region=None):
         except (ValueError, OSError) as e:
             errors[name] = str(e)
     return rows, errors
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="python -m src.eval.harness",
+        description="Run a folder of photo + audio pairs (same file name stem) and report mouth jitter.",
+    )
+    p.add_argument("folder", help="Folder with face1.jpg + face1.wav style pairs")
+    p.add_argument("--out-dir", default="eval_out", help="Where videos and results.csv go (default: eval_out)")
+    p.add_argument("--smooth", type=float, default=0.7, help="Smoothing passed to the runner (default 0.7)")
+    p.add_argument("--wav2lip-dir", default="Wav2Lip")
+    p.add_argument("--checkpoint", default=runner.DEFAULT_CHECKPOINT)
+    p.add_argument("--measure-only", action="store_true",
+                   help="Do not run Wav2Lip: measure the .mp4 files already in FOLDER")
+    p.add_argument("--region", nargs=4, type=int, metavar=("Y1", "Y2", "X1", "X2"),
+                   help="Mouth region in pixels (default: lower centre of the frame)")
+    return p
+
+
+def main(argv=None, run_main=runner.main):
+    args = build_parser().parse_args(argv)
+    folder = pathlib.Path(args.folder)
+    if not folder.is_dir():
+        print(f"error: {folder} is not a folder", file=sys.stderr)
+        return 1
+    out_dir = pathlib.Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    failed = {}
+    if args.measure_only:
+        videos = {p.stem: p for p in sorted(folder.glob("*.mp4"))}
+    else:
+        pairs, unmatched = find_pairs(folder)
+        for name in unmatched:
+            print(f"skipped (no partner): {name}", file=sys.stderr)
+        if not pairs:
+            print("error: no photo + audio pairs found", file=sys.stderr)
+            return 1
+        made = generate(pairs, out_dir, args.smooth,
+                        ["--wav2lip-dir", args.wav2lip_dir, "--checkpoint", args.checkpoint], run_main)
+        failed = {k: "runner failed" for k, v in made.items() if v is None}
+        videos = {k: v for k, v in made.items() if v is not None}
+    if not videos:
+        print("error: nothing to measure", file=sys.stderr)
+        return 1
+
+    rows, errors = evaluate_videos(videos, tuple(args.region) if args.region else None)
+    failed.update(errors)
+    write_csv(rows, out_dir / "results.csv")
+    print(format_summary(rows))
+    for name, msg in failed.items():
+        print(f"failed: {name}: {msg}", file=sys.stderr)
+    print(f"CSV: {out_dir / 'results.csv'}")
+    return 0 if rows and not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
