@@ -54,6 +54,15 @@ python -m src.inference.run --photo face.jpg --audio talk.m4a --out result.mp4 -
 `0.5` is very steady. The runner copies the inputs to plain file names, converts the audio to
 16 kHz mono, keeps the first 30 seconds and calls Wav2Lip without a shell.
 
+Check that your machine is set up (ffmpeg, packages, Wav2Lip folder, checkpoint):
+
+```bash
+python -m src.doctor
+```
+
+Each line is PASS, WARN or FAIL with a fix hint. It exits with 1 if a required check fails.
+It only checks that the checkpoint file exists and is not empty; it does not load it.
+
 Check your inputs first if the result looks bad:
 
 ```bash
