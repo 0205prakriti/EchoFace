@@ -7,10 +7,12 @@ when something is missing. Every check takes the thing it looks at as an
 argument (``which``, ``find_spec``, a path) so tests can replace it.
 """
 import importlib.util
+import pathlib
 import shutil
 from dataclasses import dataclass
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
+DEFAULT_CHECKPOINT = "checkpoints/wav2lip_gan.pth"
 
 # (import name, pip name, needed for what). Required ones fail, optional ones warn.
 REQUIRED_PACKAGES = [
@@ -68,3 +70,29 @@ def check_packages(find_spec=importlib.util.find_spec):
     checks = [check_package(i, p, why, True, find_spec) for i, p, why in REQUIRED_PACKAGES]
     checks += [check_package(i, p, why, False, find_spec) for i, p, why in OPTIONAL_PACKAGES]
     return checks
+
+
+def check_wav2lip_dir(wav2lip_dir):
+    d = pathlib.Path(wav2lip_dir)
+    if not d.is_dir():
+        return Check("Wav2Lip folder", FAIL, f"{d} does not exist",
+                     "run python -m src.inference.run once (it clones Wav2Lip), "
+                     "or pass --wav2lip-dir")
+    if not (d / "inference.py").is_file():
+        return Check("Wav2Lip folder", FAIL, f"{d} has no inference.py",
+                     f"delete {d} and let the runner clone it again")
+    return Check("Wav2Lip folder", PASS, str(d))
+
+
+def check_checkpoint(wav2lip_dir, checkpoint=DEFAULT_CHECKPOINT):
+    ckpt = pathlib.Path(checkpoint)
+    if not ckpt.is_absolute():
+        ckpt = pathlib.Path(wav2lip_dir) / ckpt
+    if not ckpt.is_file():
+        return Check("checkpoint", FAIL, f"{ckpt} not found",
+                     "download wav2lip_gan.pth (steps in notebooks/02_wav2lip_own_photo.ipynb)")
+    size = ckpt.stat().st_size
+    if size == 0:
+        return Check("checkpoint", FAIL, f"{ckpt} is empty",
+                     "the download failed; delete the file and download it again")
+    return Check("checkpoint", PASS, f"{ckpt} ({size / 1e6:.0f} MB)")

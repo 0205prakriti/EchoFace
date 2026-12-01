@@ -40,3 +40,36 @@ def test_check_packages_covers_all_listed():
 
 def test_pass_line_has_no_hint():
     assert "fix:" not in doctor.Check("a", doctor.PASS, "ok", "unused").line()
+
+
+def test_wav2lip_folder_missing(tmp_path):
+    c = doctor.check_wav2lip_dir(tmp_path / "nope")
+    assert c.status == doctor.FAIL and "--wav2lip-dir" in c.hint
+
+
+def test_wav2lip_folder_without_inference_script(tmp_path):
+    assert doctor.check_wav2lip_dir(tmp_path).status == doctor.FAIL
+
+
+def test_wav2lip_folder_ok(tmp_path):
+    (tmp_path / "inference.py").write_text("")
+    assert doctor.check_wav2lip_dir(tmp_path).status == doctor.PASS
+
+
+def test_checkpoint_missing(tmp_path):
+    c = doctor.check_checkpoint(tmp_path)
+    assert c.status == doctor.FAIL and "notebooks/02_wav2lip_own_photo.ipynb" in c.hint
+
+
+def test_checkpoint_empty_file_fails(tmp_path):
+    (tmp_path / "checkpoints").mkdir()
+    (tmp_path / "checkpoints" / "wav2lip_gan.pth").write_bytes(b"")
+    assert "empty" in doctor.check_checkpoint(tmp_path).detail
+
+
+def test_checkpoint_relative_and_absolute(tmp_path):
+    (tmp_path / "checkpoints").mkdir()
+    f = tmp_path / "checkpoints" / "wav2lip_gan.pth"
+    f.write_bytes(b"x" * 10)
+    assert doctor.check_checkpoint(tmp_path).status == doctor.PASS
+    assert doctor.check_checkpoint("elsewhere", checkpoint=f).status == doctor.PASS
