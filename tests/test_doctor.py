@@ -73,3 +73,32 @@ def test_checkpoint_relative_and_absolute(tmp_path):
     f.write_bytes(b"x" * 10)
     assert doctor.check_checkpoint(tmp_path).status == doctor.PASS
     assert doctor.check_checkpoint("elsewhere", checkpoint=f).status == doctor.PASS
+
+
+def _ready(tmp_path):
+    (tmp_path / "inference.py").write_text("")
+    (tmp_path / "checkpoints").mkdir()
+    (tmp_path / "checkpoints" / "wav2lip_gan.pth").write_bytes(b"x")
+
+
+def test_main_all_pass_returns_zero(tmp_path, capsys):
+    _ready(tmp_path)
+    code = doctor.main(["--wav2lip-dir", str(tmp_path)],
+                       which=lambda n: "/bin/ffmpeg", find_spec=lambda n: object())
+    out = capsys.readouterr().out
+    assert code == 0 and "FAIL" not in out and "All" in out
+
+
+def test_main_failure_returns_one_and_prints_hints(tmp_path, capsys):
+    code = doctor.main(["--wav2lip-dir", str(tmp_path / "missing")],
+                       which=lambda n: None, find_spec=lambda n: None)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert out.count("FAIL") >= 3 and "fix:" in out and "checks failed" in out
+
+
+def test_main_one_line_per_check(tmp_path, capsys):
+    _ready(tmp_path)
+    doctor.main(["--wav2lip-dir", str(tmp_path)], which=lambda n: "/x", find_spec=lambda n: object())
+    lines = [l for l in capsys.readouterr().out.splitlines() if l.startswith(("PASS", "WARN", "FAIL"))]
+    assert len(lines) == len(doctor.REQUIRED_PACKAGES) + len(doctor.OPTIONAL_PACKAGES) + 3

@@ -6,9 +6,11 @@ Prints one line per check: PASS, WARN or FAIL, what was found, and a fix hint
 when something is missing. Every check takes the thing it looks at as an
 argument (``which``, ``find_spec``, a path) so tests can replace it.
 """
+import argparse
 import importlib.util
 import pathlib
 import shutil
+import sys
 from dataclasses import dataclass
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
@@ -96,3 +98,38 @@ def check_checkpoint(wav2lip_dir, checkpoint=DEFAULT_CHECKPOINT):
         return Check("checkpoint", FAIL, f"{ckpt} is empty",
                      "the download failed; delete the file and download it again")
     return Check("checkpoint", PASS, f"{ckpt} ({size / 1e6:.0f} MB)")
+
+
+def run_checks(wav2lip_dir="Wav2Lip", checkpoint=DEFAULT_CHECKPOINT, which=shutil.which,
+               find_spec=importlib.util.find_spec):
+    """All checks in the order they are printed."""
+    return [check_ffmpeg(which), *check_packages(find_spec),
+            check_wav2lip_dir(wav2lip_dir), check_checkpoint(wav2lip_dir, checkpoint)]
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="python -m src.doctor",
+        description="Check that this machine is ready to run EchoFace.",
+    )
+    p.add_argument("--wav2lip-dir", default="Wav2Lip", help="Where Wav2Lip lives (default: ./Wav2Lip)")
+    p.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT,
+                   help="Checkpoint path, relative to the Wav2Lip folder or absolute")
+    return p
+
+
+def main(argv=None, **check_kwargs):
+    args = build_parser().parse_args(argv)
+    checks = run_checks(args.wav2lip_dir, args.checkpoint, **check_kwargs)
+    for c in checks:
+        print(c.line())
+    failed = [c for c in checks if not c.ok]
+    if failed:
+        print(f"\n{len(failed)} of {len(checks)} checks failed.")
+        return 1
+    print(f"\nAll {len(checks)} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
