@@ -13,6 +13,8 @@ import shutil
 import sys
 from dataclasses import dataclass
 
+from src import config
+
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 DEFAULT_CHECKPOINT = "checkpoints/wav2lip_gan.pth"
 
@@ -112,15 +114,25 @@ def build_parser():
         prog="python -m src.doctor",
         description="Check that this machine is ready to run EchoFace.",
     )
-    p.add_argument("--wav2lip-dir", default="Wav2Lip", help="Where Wav2Lip lives (default: ./Wav2Lip)")
-    p.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT,
+    p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
+    p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
+    p.add_argument("--config", default=None,
+                   help="Settings file (default: echoface.toml in the current folder, if present)")
     return p
 
 
 def main(argv=None, **check_kwargs):
     args = build_parser().parse_args(argv)
-    checks = run_checks(args.wav2lip_dir, args.checkpoint, **check_kwargs)
+    try:
+        settings = config.resolve(
+            {"wav2lip_dir": args.wav2lip_dir, "checkpoint": args.checkpoint},
+            config.load_config(args.config),
+        )
+    except config.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    checks = run_checks(settings["wav2lip_dir"], settings["checkpoint"], **check_kwargs)
     for c in checks:
         print(c.line())
     failed = [c for c in checks if not c.ok]
