@@ -1,0 +1,11 @@
+# Copy to echoface.toml to change the defaults. Every key is optional.
+# Command-line flags override these values.
+
+# Blend weight of the new mouth patch: 1.0 = off, 0.7 = default, 0.5 = very steady
+smooth = 0.7
+
+# Checkpoint path, relative to the Wav2Lip folder or absolute
+checkpoint = "checkpoints/wav2lip_gan.pth"
+
+# Where Wav2Lip lives
+wav2lip_dir = "Wav2Lip"
