@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 
+from src import config
 from src.inference import patch_wav2lip
 
 WAV2LIP_URL = "https://github.com/Rudrabha/Wav2Lip.git"
@@ -105,17 +106,31 @@ def build_parser():
     p.add_argument("--photo", required=True, help="Face photo (.jpg or .png)")
     p.add_argument("--audio", required=True, help="Speech audio (any format ffmpeg reads)")
     p.add_argument("--out", required=True, help="Output .mp4 path")
-    p.add_argument("--smooth", type=float, default=0.7,
+    p.add_argument("--smooth", type=float, default=None,
                    help="Mouth smoothing: 1.0 = off, 0.7 = default, 0.5 = very steady")
-    p.add_argument("--wav2lip-dir", default="Wav2Lip", help="Where Wav2Lip lives (default: ./Wav2Lip)")
-    p.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT,
+    p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
+    p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
+    p.add_argument("--config", default=None,
+                   help="Settings file (default: echoface.toml in the current folder, if present). "
+                        "Command-line flags override it.")
     p.add_argument("--dry-run", action="store_true", help="Print the commands and change nothing")
     return p
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    try:
+        settings = config.resolve(
+            {"smooth": args.smooth, "wav2lip_dir": args.wav2lip_dir, "checkpoint": args.checkpoint},
+            config.load_config(args.config),
+        )
+    except config.ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    args.smooth = settings["smooth"]
+    args.wav2lip_dir = settings["wav2lip_dir"]
+    args.checkpoint = settings["checkpoint"]
     if not 0.0 < args.smooth <= 1.0:
         print("error: --smooth must be above 0 and at most 1.0", file=sys.stderr)
         return 2
