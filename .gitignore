@@ -28,3 +28,6 @@ results/
 samples/audio/*.wav
 samples/images/*.jpg
 samples/images/*.png
+
+# Local settings
+echoface.toml

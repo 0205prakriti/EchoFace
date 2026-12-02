@@ -54,6 +54,12 @@ python -m src.inference.run --photo face.jpg --audio talk.m4a --out result.mp4 -
 `0.5` is very steady. The runner copies the inputs to plain file names, converts the audio to
 16 kHz mono, keeps the first 30 seconds and calls Wav2Lip without a shell.
 
+To change the defaults once instead of on every command, copy `echoface.example.toml` to
+`echoface.toml` (it is git-ignored) and edit it. The keys are `smooth`, `checkpoint` and
+`wav2lip_dir`, all optional. Command-line flags override the file, and the file overrides the
+built-in defaults. Use `--config path/to/file.toml` to pick another file. The runner and
+`python -m src.doctor` read it; a bad file stops them with exit code 2 and a message.
+
 Check that your machine is set up (ffmpeg, packages, Wav2Lip folder, checkpoint):
 
 ```bash
@@ -171,6 +177,7 @@ and the feathered paste into the runner, and measuring lip sync at each smoothin
 echoface/
 ├── notebooks/    # Colab notebooks
 ├── src/
+│   ├── config.py    # optional echoface.toml settings
 │   ├── app/         # local Gradio demo
 │   ├── eval/        # evaluation harness (jitter CSV)
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
