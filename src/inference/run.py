@@ -6,7 +6,8 @@ What it does, in order:
   1. Gets Wav2Lip at a pinned commit (clones it if the folder is missing).
   2. Applies the EchoFace patches (see patch_wav2lip.py).
   3. Copies the photo and audio to plain file names, converts the audio to
-     16 kHz mono and keeps only the first 30 seconds.
+     16 kHz mono and keeps only the first 30 seconds. With --auto-crop the
+     photo copy is also cropped to a square around the face and resized.
   4. Runs Wav2Lip's inference.py. No shell is used anywhere, so file names with
      spaces, brackets or quotes are safe.
 
@@ -79,8 +80,22 @@ def plain_names(workdir, photo):
     return workdir / f"face{suffix}", workdir / "audio.wav"
 
 
-def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subprocess.run):
-    """Copy the photo and convert the audio into ``workdir`` under plain names."""
+def crop_photo(path):
+    """Crop the working copy of the photo around the face, in place."""
+    # Imported here so the runner only loads OpenCV when cropping is asked for.
+    from src.preprocess import photo_prepare
+
+    faces = photo_prepare.prepare_file(path)
+    if faces > 1:
+        print(f"warning: {faces} faces found; cropped around the largest one.", file=sys.stderr)
+
+
+def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subprocess.run,
+                   cropper=None):
+    """Copy the photo and convert the audio into ``workdir`` under plain names.
+
+    ``cropper(path)``, if given, edits the photo copy in place.
+    """
     photo, audio = pathlib.Path(photo), pathlib.Path(audio)
     for p, label in ((photo, "photo"), (audio, "audio")):
         if not p.is_file():
@@ -88,6 +103,8 @@ def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subproces
     face_out, audio_out = plain_names(workdir, photo)
     pathlib.Path(workdir).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(photo, face_out)
+    if cropper is not None:
+        cropper(face_out)
     r = run(ffmpeg_command(audio, audio_out, max_seconds), capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("Could not read the audio file:\n" + (r.stderr or ""))
@@ -108,6 +125,8 @@ def build_parser():
     p.add_argument("--out", required=True, help="Output .mp4 path")
     p.add_argument("--smooth", type=float, default=None,
                    help="Mouth smoothing: 1.0 = off, 0.7 = default, 0.5 = very steady")
+    p.add_argument("--auto-crop", action="store_true",
+                   help="Crop the photo to a square around the face and resize it first")
     p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
     p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
@@ -145,6 +164,8 @@ def main(argv=None):
                     print(_show(c))
             print(f"# apply patches: python -m src.inference.patch_wav2lip {shlex.quote(str(w2l))}")
             print(f"# copy {shlex.quote(args.photo)} -> {shlex.quote(str(face))}")
+            if args.auto_crop:
+                print(f"# crop {shlex.quote(str(face))} to a square around the face and resize")
             print(_show(ffmpeg_command(args.audio, audio)))
             print(_show(inference_command(w2l, face, audio, args.out, args.smooth, args.checkpoint)))
             return 0
@@ -165,7 +186,8 @@ def main(argv=None):
             )
 
         with tempfile.TemporaryDirectory(prefix="echoface_") as tmp:
-            face, audio = prepare_inputs(args.photo, args.audio, tmp)
+            face, audio = prepare_inputs(args.photo, args.audio, tmp,
+                                         cropper=crop_photo if args.auto_crop else None)
             out = pathlib.Path(args.out).resolve()
             out.parent.mkdir(parents=True, exist_ok=True)
             cmd = inference_command(w2l, face, audio, out, args.smooth, ckpt.resolve())
