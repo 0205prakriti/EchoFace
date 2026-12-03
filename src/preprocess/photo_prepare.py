@@ -3,7 +3,11 @@
 The face detector is passed in: ``detector(img)`` returns a list of
 ``(x, y, width, height)`` boxes, or None if it could not run.
 """
+import pathlib
+
 import cv2
+
+from src.preprocess.photo_check import haar_detector
 
 CROP_SCALE = 2.0      # crop side as a multiple of the longer side of the face box
 OUTPUT_SIDE = 512     # side of the finished square, in pixels
@@ -38,3 +42,47 @@ def crop_and_resize(img, face_box, size=OUTPUT_SIDE, scale=CROP_SCALE):
     crop = img[top:top + side, left:left + side]
     interpolation = cv2.INTER_AREA if side > size else cv2.INTER_CUBIC
     return cv2.resize(crop, (size, size), interpolation=interpolation)
+
+
+class PhotoPrepareError(ValueError):
+    """The photo could not be cropped around a face."""
+
+
+def pick_face(boxes):
+    """The largest box by area. With several faces it is taken as the subject."""
+    return max(boxes, key=lambda b: b[2] * b[3])
+
+
+def prepare_photo(img, detector=haar_detector, size=OUTPUT_SIDE, scale=CROP_SCALE):
+    """Find the face in ``img`` and return ``(square_image, number_of_faces)``.
+
+    Raises PhotoPrepareError when there is no face or the detector cannot run,
+    so an uncropped photo is never passed on as if it had been cropped.
+    """
+    boxes = detector(img)
+    if boxes is None:
+        raise PhotoPrepareError(
+            "Face detection is not available with this OpenCV install (the built-in "
+            "detector needs OpenCV 4.x). Run again without --auto-crop."
+        )
+    if len(boxes) == 0:
+        raise PhotoPrepareError(
+            "No face found, so the photo cannot be cropped. Use a clear, front-facing "
+            "photo, or run again without --auto-crop."
+        )
+    return crop_and_resize(img, pick_face(boxes), size, scale), len(boxes)
+
+
+def prepare_file(path, detector=haar_detector, size=OUTPUT_SIDE, scale=CROP_SCALE):
+    """Crop the image file at ``path`` in place and return the number of faces found.
+
+    Meant for a working copy of the photo, not the original.
+    """
+    path = pathlib.Path(path)
+    img = cv2.imread(str(path))
+    if img is None:
+        raise PhotoPrepareError(f"Could not read the image: {path}")
+    out, faces = prepare_photo(img, detector, size, scale)
+    if not cv2.imwrite(str(path), out):
+        raise PhotoPrepareError(f"Could not write the cropped image: {path}")
+    return faces
