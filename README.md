@@ -19,6 +19,7 @@ working, partly working or not started.
 | One-command runner | Works up to the Wav2Lip call (dry run and input cleaning are tested). The full run needs the checkpoint, which is not in the repo. | `src/inference/run.py` |
 | Audio check | Works as a heuristic: warns about long, quiet, clipped, noise-like or music-like audio. | `src/preprocess/audio_check.py` |
 | Photo check | Works as a heuristic: warns about small, blurry, dark or overexposed photos, and no face or several faces. | `src/preprocess/photo_check.py` |
+| Photo auto-crop (`--auto-crop`) | Wired into the runner. Tested with synthetic images and a mocked detector only. Needs OpenCV 4.x for face detection. | `src/preprocess/photo_prepare.py` |
 | Fixed blend (`--smooth`) | Works, wired into the runner. | `src/inference/patch_wav2lip.py` |
 | One-euro smoothing | Module and comparison script only. Not wired into the runner. | `src/inference/smoothing.py` |
 | Feathered mouth blend | Module, seam metric and comparison script only. Not wired into the Wav2Lip patch. | `src/inference/blend.py` |
@@ -53,6 +54,11 @@ python -m src.inference.run --photo face.jpg --audio talk.m4a --out result.mp4 -
 `--smooth` is the blend weight of the new mouth patch: `1.0` is off, `0.7` is the default,
 `0.5` is very steady. The runner copies the inputs to plain file names, converts the audio to
 16 kHz mono, keeps the first 30 seconds and calls Wav2Lip without a shell.
+
+Add `--auto-crop` to crop the copy of the photo to a square around the face and resize it to
+512x512 first; your file is not changed. With several faces the largest one is used. It stops
+with a message if no face is found. The built-in detector needs OpenCV 4.x
+(`pip install "opencv-python<5"`); with OpenCV 5 the flag stops and says it is not available.
 
 To change the defaults once instead of on every command, copy `echoface.example.toml` to
 `echoface.toml` (it is git-ignored) and edit it. The keys are `smooth`, `checkpoint` and
@@ -181,7 +187,7 @@ echoface/
 │   ├── app/         # local Gradio demo
 │   ├── eval/        # evaluation harness (jitter CSV)
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
-│   ├── preprocess/  # audio and photo checks
+│   ├── preprocess/  # audio and photo checks, photo auto-crop
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
 ├── scripts/      # trace_shapes, jitter measurement, comparison scripts
 ├── notes/        # architecture notes and experiments
