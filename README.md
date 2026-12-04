@@ -18,6 +18,7 @@ working, partly working or not started.
 | Idempotent Wav2Lip patch | Works. Fails loudly if Wav2Lip's code is not what it expects. | `src/inference/patch_wav2lip.py` |
 | One-command runner | Works up to the Wav2Lip call (dry run and input cleaning are tested). The full run needs the checkpoint, which is not in the repo. | `src/inference/run.py` |
 | Audio check | Works as a heuristic: warns about long, quiet, clipped, noise-like or music-like audio. | `src/preprocess/audio_check.py` |
+| Audio prepare (`--normalize`) | Wired into the runner. Trims silence at both ends and evens the loudness. Tested with synthetic signals only. | `src/preprocess/audio_prepare.py` |
 | Photo check | Works as a heuristic: warns about small, blurry, dark or overexposed photos, and no face or several faces. | `src/preprocess/photo_check.py` |
 | Photo auto-crop (`--auto-crop`) | Wired into the runner. Tested with synthetic images and a mocked detector only. Needs OpenCV 4.x for face detection. | `src/preprocess/photo_prepare.py` |
 | Fixed blend (`--smooth`) | Works, wired into the runner. | `src/inference/patch_wav2lip.py` |
@@ -59,6 +60,12 @@ Add `--auto-crop` to crop the copy of the photo to a square around the face and 
 512x512 first; your file is not changed. With several faces the largest one is used. It stops
 with a message if no face is found. The built-in detector needs OpenCV 4.x
 (`pip install "opencv-python<5"`); with OpenCV 5 the flag stops and says it is not available.
+
+Add `--normalize` to trim the silence at the start and end of the copy of the audio and bring
+its level to about -20 dBFS RMS; your file is not changed. The 30 second limit then applies
+after trimming. Silence means anything 40 dB below the loudest 20 ms, so louder background
+noise is kept. Clips with tall peaks can stay below the target so that they do not clip.
+A completely silent file stops the run with a message.
 
 To change the defaults once instead of on every command, copy `echoface.example.toml` to
 `echoface.toml` (it is git-ignored) and edit it. The keys are `smooth`, `checkpoint` and
@@ -187,7 +194,7 @@ echoface/
 │   ├── app/         # local Gradio demo
 │   ├── eval/        # evaluation harness (jitter CSV)
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
-│   ├── preprocess/  # audio and photo checks, photo auto-crop
+│   ├── preprocess/  # audio and photo checks and preparation
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
 ├── scripts/      # trace_shapes, jitter measurement, comparison scripts
 ├── notes/        # architecture notes and experiments
