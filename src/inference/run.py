@@ -8,6 +8,8 @@ What it does, in order:
   3. Copies the photo and audio to plain file names, converts the audio to
      16 kHz mono and keeps only the first 30 seconds. With --auto-crop the
      photo copy is also cropped to a square around the face and resized.
+     With --normalize the silence at both ends of the audio copy is trimmed
+     first, the 30 s limit applies to what is left, and the loudness is evened.
   4. Runs Wav2Lip's inference.py. No shell is used anywhere, so file names with
      spaces, brackets or quotes are safe.
 
@@ -43,12 +45,15 @@ def clone_commands(wav2lip_dir):
 def ffmpeg_command(audio_in, audio_out, max_seconds=MAX_SECONDS):
     """Convert any audio file to 16 kHz mono wav, first ``max_seconds`` only.
 
+    ``max_seconds=None`` converts the whole file.
+
     Paths are made absolute so a name that starts with '-' is not read as an option.
     """
+    limit = [] if max_seconds is None else ["-t", str(max_seconds)]
     return [
         "ffmpeg", "-y", "-loglevel", "error",
         "-i", str(pathlib.Path(audio_in).resolve()),
-        "-t", str(max_seconds),
+        *limit,
         "-ac", "1", "-ar", "16000",
         str(audio_out),
     ]
@@ -90,11 +95,22 @@ def crop_photo(path):
         print(f"warning: {faces} faces found; cropped around the largest one.", file=sys.stderr)
 
 
+def normalize_audio(path, max_seconds=MAX_SECONDS):
+    """Trim silence, cap the length and even the loudness of the audio copy, in place."""
+    from src.preprocess import audio_prepare
+
+    before, after = audio_prepare.prepare_file(path, max_seconds)
+    print(f"audio: {before:.1f} s -> {after:.1f} s after silence trim, length limit "
+          "and loudness normalisation")
+
+
 def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subprocess.run,
-                   cropper=None):
+                   cropper=None, normalizer=None):
     """Copy the photo and convert the audio into ``workdir`` under plain names.
 
     ``cropper(path)``, if given, edits the photo copy in place.
+    ``normalizer(path, max_seconds)``, if given, edits the converted audio in
+    place; the whole file is then converted so it can trim before limiting.
     """
     photo, audio = pathlib.Path(photo), pathlib.Path(audio)
     for p, label in ((photo, "photo"), (audio, "audio")):
@@ -105,9 +121,12 @@ def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subproces
     shutil.copyfile(photo, face_out)
     if cropper is not None:
         cropper(face_out)
-    r = run(ffmpeg_command(audio, audio_out, max_seconds), capture_output=True, text=True)
+    limit = None if normalizer is not None else max_seconds
+    r = run(ffmpeg_command(audio, audio_out, limit), capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("Could not read the audio file:\n" + (r.stderr or ""))
+    if normalizer is not None:
+        normalizer(audio_out, max_seconds)
     return face_out, audio_out
 
 
@@ -127,6 +146,8 @@ def build_parser():
                    help="Mouth smoothing: 1.0 = off, 0.7 = default, 0.5 = very steady")
     p.add_argument("--auto-crop", action="store_true",
                    help="Crop the photo to a square around the face and resize it first")
+    p.add_argument("--normalize", action="store_true",
+                   help="Trim silence from both ends of the audio and even out its loudness")
     p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
     p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
@@ -166,7 +187,11 @@ def main(argv=None):
             print(f"# copy {shlex.quote(args.photo)} -> {shlex.quote(str(face))}")
             if args.auto_crop:
                 print(f"# crop {shlex.quote(str(face))} to a square around the face and resize")
-            print(_show(ffmpeg_command(args.audio, audio)))
+            print(_show(ffmpeg_command(args.audio, audio,
+                                       None if args.normalize else MAX_SECONDS)))
+            if args.normalize:
+                print(f"# trim silence in {shlex.quote(str(audio))}, keep the first "
+                      f"{MAX_SECONDS} s and normalise the loudness")
             print(_show(inference_command(w2l, face, audio, args.out, args.smooth, args.checkpoint)))
             return 0
 
@@ -186,8 +211,10 @@ def main(argv=None):
             )
 
         with tempfile.TemporaryDirectory(prefix="echoface_") as tmp:
+            extra = {"normalizer": normalize_audio} if args.normalize else {}
             face, audio = prepare_inputs(args.photo, args.audio, tmp,
-                                         cropper=crop_photo if args.auto_crop else None)
+                                         cropper=crop_photo if args.auto_crop else None,
+                                         **extra)
             out = pathlib.Path(args.out).resolve()
             out.parent.mkdir(parents=True, exist_ok=True)
             cmd = inference_command(w2l, face, audio, out, args.smooth, ckpt.resolve())
