@@ -4,7 +4,11 @@ Silence is judged by frame level relative to the loudest frame, so it is a
 simple level gate, not a speech detector: steady background noise louder than
 the gate is kept. Loudness means plain RMS level, not LUFS.
 """
+import wave
+
 import numpy as np
+
+from src.preprocess.audio_check import load_wav
 
 SILENCE_DB = -40.0     # frames this far below the loudest frame count as silence
 FRAME_MS = 20
@@ -49,3 +53,29 @@ def normalize_loudness(x, target_dbfs=TARGET_DBFS, peak=PEAK_LIMIT):
     gain = 10 ** (target_dbfs / 20) / np.sqrt(np.mean(x ** 2))
     gain = min(gain, peak / np.abs(x).max())
     return x * gain
+
+
+def save_wav(path, x, rate):
+    """Write a mono float signal in [-1, 1] as a 16-bit PCM wav."""
+    pcm = np.clip(np.round(np.asarray(x) * 32768.0), -32768, 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm.tobytes())
+
+
+def prepare_file(path, max_seconds=None):
+    """Trim, cap and normalise the wav file at ``path`` in place.
+
+    The cap is applied after trimming, so leading silence does not use up the
+    allowed length. Loudness is measured on what is left. Meant for a working
+    copy of the audio. Returns ``(seconds_before, seconds_after)``.
+    """
+    x, rate = load_wav(path)
+    out = trim_silence(x, rate)
+    if max_seconds is not None:
+        out = out[:int(round(max_seconds * rate))]
+    out = normalize_loudness(out)
+    save_wav(path, out, rate)
+    return len(x) / rate, len(out) / rate
