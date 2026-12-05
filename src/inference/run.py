@@ -12,6 +12,7 @@ What it does, in order:
      first, the 30 s limit applies to what is left, and the loudness is evened.
   4. Runs Wav2Lip's inference.py. No shell is used anywhere, so file names with
      spaces, brackets or quotes are safe.
+  5. With --filter one-euro, smooths the lower face of the finished video.
 
 Use --dry-run to print every command without running or changing anything.
 """
@@ -130,6 +131,23 @@ def prepare_inputs(photo, audio, workdir, max_seconds=MAX_SECONDS, run=subproces
     return face_out, audio_out
 
 
+def filter_video(path, region=None):
+    """One-euro filter the lower face of the finished video, in place."""
+    # Imported here so the runner only loads OpenCV when filtering is asked for.
+    from src.inference import smooth_video
+
+    try:
+        frames = smooth_video.smooth_file(path, region=region)
+    except (RuntimeError, ValueError, OSError) as e:
+        raise RuntimeError(f"Filtering failed, so {path} is left unfiltered: {e}") from e
+    print(f"filter: one-euro applied to {frames} frames")
+
+
+def _bad_region(region):
+    y1, y2, x1, x2 = region
+    return y1 < 0 or x1 < 0 or y2 <= y1 or x2 <= x1
+
+
 def _show(cmd):
     return shlex.join(cmd)
 
@@ -148,6 +166,11 @@ def build_parser():
                    help="Crop the photo to a square around the face and resize it first")
     p.add_argument("--normalize", action="store_true",
                    help="Trim silence from both ends of the audio and even out its loudness")
+    p.add_argument("--filter", choices=["one-euro"], default=None,
+                   help="Extra smoothing of the lower face in the finished video. It adds to "
+                        "--smooth; use --smooth 1.0 to apply the filter alone")
+    p.add_argument("--filter-region", nargs=4, type=int, metavar=("Y1", "Y2", "X1", "X2"),
+                   help="Pixels to filter (default: lower face of a face that fills the frame)")
     p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
     p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
@@ -174,6 +197,14 @@ def main(argv=None):
     if not 0.0 < args.smooth <= 1.0:
         print("error: --smooth must be above 0 and at most 1.0", file=sys.stderr)
         return 2
+    if args.filter_region is not None:
+        # Checked now so a typo does not surface only after the slow Wav2Lip run.
+        if args.filter is None:
+            print("error: --filter-region needs --filter", file=sys.stderr)
+            return 2
+        if _bad_region(args.filter_region):
+            print("error: --filter-region needs 0 <= Y1 < Y2 and 0 <= X1 < X2", file=sys.stderr)
+            return 2
 
     w2l = pathlib.Path(args.wav2lip_dir)
     try:
@@ -193,6 +224,8 @@ def main(argv=None):
                 print(f"# trim silence in {shlex.quote(str(audio))}, keep the first "
                       f"{MAX_SECONDS} s and normalise the loudness")
             print(_show(inference_command(w2l, face, audio, args.out, args.smooth, args.checkpoint)))
+            if args.filter:
+                print(f"# {args.filter} filter on the lower face of {shlex.quote(args.out)}")
             return 0
 
         if not w2l.is_dir():
@@ -222,6 +255,8 @@ def main(argv=None):
             if r.returncode != 0 or not out.exists():
                 print(r.stderr[-3000:], file=sys.stderr)
                 raise RuntimeError("Wav2Lip failed. The error is printed above.")
+        if args.filter:
+            filter_video(out, args.filter_region)
         print(f"Done: {out}")
         return 0
     except (RuntimeError, ValueError, FileNotFoundError, subprocess.CalledProcessError) as e:
