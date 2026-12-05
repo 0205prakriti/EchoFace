@@ -22,7 +22,7 @@ working, partly working or not started.
 | Photo check | Works as a heuristic: warns about small, blurry, dark or overexposed photos, and no face or several faces. | `src/preprocess/photo_check.py` |
 | Photo auto-crop (`--auto-crop`) | Wired into the runner. Tested with synthetic images and a mocked detector only. Needs OpenCV 4.x for face detection. | `src/preprocess/photo_prepare.py` |
 | Fixed blend (`--smooth`) | Works, wired into the runner. | `src/inference/patch_wav2lip.py` |
-| One-euro smoothing | Module and comparison script only. Not wired into the runner. | `src/inference/smoothing.py` |
+| One-euro smoothing (`--filter one-euro`) | Wired into the runner as a post-process on the finished video. Tested on synthetic videos and measured on the sample video, not in a full run. | `src/inference/smooth_video.py` |
 | Feathered mouth blend | Module, seam metric and comparison script only. Not wired into the Wav2Lip patch. | `src/inference/blend.py` |
 | Tests and CI | Tests run on CPU without model weights, on every push. | `tests/`, `.github/workflows/tests.yml` |
 
@@ -60,6 +60,12 @@ Add `--auto-crop` to crop the copy of the photo to a square around the face and 
 512x512 first; your file is not changed. With several faces the largest one is used. It stops
 with a message if no face is found. The built-in detector needs OpenCV 4.x
 (`pip install "opencv-python<5"`); with OpenCV 5 the flag stops and says it is not available.
+
+Add `--filter one-euro` to smooth the lower face of the finished video with an adaptive filter.
+It adds to `--smooth` (use `--smooth 1.0` for the filter alone) and encodes the video a second
+time. The default box assumes a face that fills the frame; `--filter-region Y1 Y2 X1 X2` picks
+other pixels. If filtering fails, the unfiltered result is kept. Numbers are in
+`notes/06_one_euro_postprocess.md`.
 
 Add `--normalize` to trim the silence at the start and end of the copy of the audio and bring
 its level to about -20 dBFS RMS; your file is not changed. The 30 second limit then applies
@@ -134,7 +140,8 @@ It has been tested with a fake runner and synthetic videos only, not with real W
                                  (plain names, 16 kHz      └─ fixed blend of mouth patch
                                   mono, first 30 s)
 
- Not wired in yet:  smoothing.py (one-euro)   blend.py (feathered paste)
+ Optional, on the finished mp4:  --filter one-euro (smooth_video.py)
+ Not wired in yet:  blend.py (feathered paste)
 ```
 
 The checks print warnings only. They never stop a run.
@@ -182,8 +189,8 @@ was not measured. Judging real-photo quality by eye has not been done.
 - [ ] Phase 4: Train a SyncNet-style sync discriminator (needs dataset access)
 - [ ] Phase 5: Real-time inference (needs measurements on a real GPU)
 
-Next small steps: a batch evaluation harness, wiring the one-euro filter
-and the feathered paste into the runner, and measuring lip sync at each smoothing setting.
+Next small steps: a batch evaluation harness, wiring the feathered paste
+into the runner, and measuring lip sync at each smoothing setting.
 
 ## Repository layout
 ```

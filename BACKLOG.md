@@ -27,7 +27,7 @@ A scheduled run picks the **first unchecked item** below, builds it, tests it, t
 - [x] **12. Config file.** Optional `echoface.toml` for default smoothing, checkpoint and Wav2Lip folder; command-line flags override it. Tests cover precedence and a bad file.
 - [x] **13. Photo auto-prepare.** `src/preprocess/photo_prepare.py` crops to a square around the face (detector passed in, mocked in tests) and resizes. Wire it into the runner behind `--auto-crop`.
 - [x] **14. Audio prepare.** Optional loudness normalisation and leading/trailing silence trim in the runner (`--normalize`). Tests use synthetic signals.
-- [ ] **15. One-euro post-process.** `--filter one-euro` in the runner smooths the lower-face region of the finished video with `smoothing.py`. Tests use a synthetic video; record the measured jitter in `notes/`.
+- [x] **15. One-euro post-process.** `--filter one-euro` in the runner smooths the lower-face region of the finished video with `smoothing.py`. Tests use a synthetic video; record the measured jitter in `notes/`.
 - [ ] **16. Feathered post-process.** `--feather N` in the runner softens the mouth seam with `blend.py`. Tests use a synthetic video and the seam metric.
 - [ ] **17. Lip-sync proxy metric.** `src/eval/sync_proxy.py` correlates audio energy with mouth opening. Label it a proxy, not SyncNet. Tests use synthetic signals; add it to the evaluation CSV.
 - [ ] **18. Gallery script.** `scripts/make_gallery.py` builds a contact sheet PNG of frames from result videos for the README. Tests use synthetic videos.
