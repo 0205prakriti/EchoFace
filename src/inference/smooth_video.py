@@ -12,8 +12,9 @@ import tempfile
 import cv2
 import numpy as np
 
-from src.inference import smoothing
+from src.inference import blend, smoothing
 
+EDGE = 8              # pixels over which the filtered box fades into the frame
 # Lower face of a front-facing face that fills the frame, as fractions: y1, y2, x1, x2.
 LOWER_FACE = (0.50, 0.80, 0.30, 0.70)
 
@@ -102,18 +103,24 @@ def rewrite_video(source, out, make_transform):
     return count
 
 
-def one_euro_transform(region=None, min_cutoff=1.0, beta=0.05):
-    """A ``make_transform`` for rewrite_video that filters ``region`` over time."""
+def one_euro_transform(region=None, min_cutoff=1.0, beta=0.05, edge=EDGE):
+    """A ``make_transform`` for rewrite_video that filters ``region`` over time.
+
+    The filtered box fades into the untouched frame over ``edge`` pixels, so that
+    movement crossing the border does not leave a hard line. ``edge=0`` turns this off.
+    """
     def make(height, width, rate):
         box = region or lower_face_region(height, width)
         check_region(box, height, width)
         y1, y2, x1, x2 = box
         f = smoothing.OneEuroFilter(rate, min_cutoff, beta)
+        mask = blend.feather_mask(y2 - y1, x2 - x1, edge)[:, :, None]
 
         def transform(frame):
             out = frame.copy()
-            smoothed = f(frame[y1:y2, x1:x2])
-            out[y1:y2, x1:x2] = np.clip(np.rint(smoothed), 0, 255).astype(np.uint8)
+            current = frame[y1:y2, x1:x2].astype(np.float32)
+            mixed = mask * f(current) + (1.0 - mask) * current
+            out[y1:y2, x1:x2] = np.clip(np.rint(mixed), 0, 255).astype(np.uint8)
             return out
 
         return transform
@@ -121,6 +128,6 @@ def one_euro_transform(region=None, min_cutoff=1.0, beta=0.05):
     return make
 
 
-def smooth_file(source, out=None, region=None, min_cutoff=1.0, beta=0.05):
+def smooth_file(source, out=None, region=None, min_cutoff=1.0, beta=0.05, edge=EDGE):
     """One-euro filter the lower face of ``source``. Writes in place if ``out`` is None."""
-    return rewrite_video(source, out or source, one_euro_transform(region, min_cutoff, beta))
+    return rewrite_video(source, out or source, one_euro_transform(region, min_cutoff, beta, edge))
