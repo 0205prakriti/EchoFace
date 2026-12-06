@@ -23,6 +23,7 @@ working, partly working or not started.
 | Photo auto-crop (`--auto-crop`) | Wired into the runner. Tested with synthetic images and a mocked detector only. Needs OpenCV 4.x for face detection. | `src/preprocess/photo_prepare.py` |
 | Fixed blend (`--smooth`) | Works, wired into the runner. | `src/inference/patch_wav2lip.py` |
 | One-euro smoothing (`--filter one-euro`) | Wired into the runner as a post-process on the finished video. Tested on synthetic videos and measured on the sample video, not in a full run. | `src/inference/smooth_video.py` |
+| Feathered seam (`--feather N`) | Wired into the runner as a post-process on the finished video. Tested and measured on synthetic videos only, not in a full run. | `src/inference/feather_video.py` |
 | Feathered mouth blend | Module, seam metric and comparison script only. Not wired into the Wav2Lip patch. | `src/inference/blend.py` |
 | Tests and CI | Tests run on CPU without model weights, on every push. | `tests/`, `.github/workflows/tests.yml` |
 
@@ -66,6 +67,12 @@ It adds to `--smooth` (use `--smooth 1.0` for the filter alone) and encodes the 
 time. The default box assumes a face that fills the frame; `--filter-region Y1 Y2 X1 X2` picks
 other pixels. If filtering fails, the unfiltered result is kept. Numbers are in
 `notes/06_one_euro_postprocess.md`.
+
+Add `--feather N` (try 8) to soften the seam around the pasted mouth: the border of a box is
+mixed back towards your photo over N pixels. It suits a still photo, encodes the video a second
+time and uses the same default box as `--filter`; `--feather-region Y1 Y2 X1 X2` picks other
+pixels. If it fails, the video stays as Wav2Lip wrote it. Measured on a synthetic clip only, see
+`notes/07_feathered_postprocess.md`.
 
 Add `--normalize` to trim the silence at the start and end of the copy of the audio and bring
 its level to about -20 dBFS RMS; your file is not changed. The 30 second limit then applies
