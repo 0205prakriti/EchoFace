@@ -12,7 +12,9 @@ What it does, in order:
      first, the 30 s limit applies to what is left, and the loudness is evened.
   4. Runs Wav2Lip's inference.py. No shell is used anywhere, so file names with
      spaces, brackets or quotes are safe.
-  5. With --filter one-euro, smooths the lower face of the finished video.
+  5. With --feather N, softens the mouth seam of the finished video: the box
+     border is mixed back towards the photo over N pixels.
+  6. With --filter one-euro, smooths the lower face of the finished video.
 
 Use --dry-run to print every command without running or changing anything.
 """
@@ -143,6 +145,18 @@ def filter_video(path, region=None):
     print(f"filter: one-euro applied to {frames} frames")
 
 
+def feather_video(path, photo, region, feather):
+    """Soften the mouth seam of the finished video, in place."""
+    # Imported here so the runner only loads OpenCV when feathering is asked for.
+    from src.inference import feather_video as fv
+
+    try:
+        frames = fv.feather_file(path, photo, region=region, feather=feather)
+    except (RuntimeError, ValueError, OSError) as e:
+        raise RuntimeError(f"Feathering failed, so {path} is left as Wav2Lip wrote it: {e}") from e
+    print(f"feather: {feather} px applied to {frames} frames")
+
+
 def _bad_region(region):
     y1, y2, x1, x2 = region
     return y1 < 0 or x1 < 0 or y2 <= y1 or x2 <= x1
@@ -171,6 +185,12 @@ def build_parser():
                         "--smooth; use --smooth 1.0 to apply the filter alone")
     p.add_argument("--filter-region", nargs=4, type=int, metavar=("Y1", "Y2", "X1", "X2"),
                    help="Pixels to filter (default: lower face of a face that fills the frame)")
+    p.add_argument("--feather", type=int, default=None, metavar="N",
+                   help="Soften the mouth seam of the finished video over N pixels (try 8). "
+                        "Uses the photo as the background, so it suits a still photo")
+    p.add_argument("--feather-region", nargs=4, type=int, metavar=("Y1", "Y2", "X1", "X2"),
+                   help="Box whose border is feathered (default: lower face of a face that "
+                        "fills the frame)")
     p.add_argument("--wav2lip-dir", default=None, help="Where Wav2Lip lives (default: ./Wav2Lip)")
     p.add_argument("--checkpoint", default=None,
                    help="Checkpoint path, relative to the Wav2Lip folder or absolute")
@@ -206,6 +226,17 @@ def main(argv=None):
             print("error: --filter-region needs 0 <= Y1 < Y2 and 0 <= X1 < X2", file=sys.stderr)
             return 2
 
+    if args.feather is not None and args.feather < 0:
+        print("error: --feather must not be negative", file=sys.stderr)
+        return 2
+    if args.feather_region is not None:
+        if args.feather is None:
+            print("error: --feather-region needs --feather", file=sys.stderr)
+            return 2
+        if _bad_region(args.feather_region):
+            print("error: --feather-region needs 0 <= Y1 < Y2 and 0 <= X1 < X2", file=sys.stderr)
+            return 2
+
     w2l = pathlib.Path(args.wav2lip_dir)
     try:
         if args.dry_run:
@@ -224,6 +255,9 @@ def main(argv=None):
                 print(f"# trim silence in {shlex.quote(str(audio))}, keep the first "
                       f"{MAX_SECONDS} s and normalise the loudness")
             print(_show(inference_command(w2l, face, audio, args.out, args.smooth, args.checkpoint)))
+            if args.feather:
+                print(f"# feather the mouth seam of {shlex.quote(args.out)} over "
+                      f"{args.feather} px, using {shlex.quote(str(face))} as background")
             if args.filter:
                 print(f"# {args.filter} filter on the lower face of {shlex.quote(args.out)}")
             return 0
@@ -255,6 +289,8 @@ def main(argv=None):
             if r.returncode != 0 or not out.exists():
                 print(r.stderr[-3000:], file=sys.stderr)
                 raise RuntimeError("Wav2Lip failed. The error is printed above.")
+            if args.feather:
+                feather_video(out, face, args.feather_region, args.feather)
         if args.filter:
             filter_video(out, args.filter_region)
         print(f"Done: {out}")
