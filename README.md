@@ -131,8 +131,11 @@ python -m src.eval.harness my_pairs/ --out-dir eval_out
 python -m src.eval.harness eval_out/ --measure-only    # re-measure videos you already have
 ```
 
-It writes `results.csv` (jitter, acceleration, motion per video) and prints a mean, median, min and max summary.
+It writes `results.csv` (jitter, acceleration, motion and a lip-sync proxy per video) and prints a mean, median, min and max summary.
 A pair that fails is reported and skipped; the rest still get measured. This needs the Wav2Lip checkpoint like the runner does.
+
+The proxy columns (`sync_corr`, `sync_lag`) correlate audio loudness with how dark the mouth region gets. It is a rough proxy,
+not SyncNet: see `notes/08_sync_proxy.md`. Run it alone with `python -m src.eval.sync_proxy result.mp4 speech.wav`.
 It has been tested with a fake runner and synthetic videos only, not with real Wav2Lip output.
 
 ## How it fits together
