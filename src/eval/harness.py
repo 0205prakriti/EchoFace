@@ -5,6 +5,8 @@ The numbers use the same definitions as scripts/measure_mouth_jitter.py:
   accel   change in that change (spikes read as flicker)
   motion  how far the mouth moves over the clip
 Lower jitter at similar motion means a steadier mouth.
+When the audio is known, sync_corr / sync_lag add the lip-sync PROXY from sync_proxy.py
+(audio energy vs mouth opening; not SyncNet).
 """
 import argparse
 import csv
@@ -15,10 +17,11 @@ import statistics
 import cv2
 import numpy as np
 
+from src.eval import sync_proxy
 from src.inference import run as runner
 
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
-FIELDS = ["name", "frames", "jitter", "accel", "motion", "jitter_per_motion"]
+FIELDS = ["name", "frames", "jitter", "accel", "motion", "jitter_per_motion", "sync_corr", "sync_lag"]
 
 
 def default_region(h, w):
@@ -74,7 +77,7 @@ def write_csv(rows, path):
 def summarise(rows):
     """Mean, median, min and max of each metric over the rows that have a number."""
     out = {}
-    for key in ("jitter", "accel", "motion", "jitter_per_motion"):
+    for key in ("jitter", "accel", "motion", "jitter_per_motion", "sync_corr"):
         vals = [r[key] for r in rows if key in r and r[key] == r[key]]  # drops NaN
         if vals:
             out[key] = {"mean": statistics.fmean(vals), "median": statistics.median(vals),
@@ -125,17 +128,30 @@ def generate(pairs, out_dir, smooth=0.7, extra_args=(), run_main=runner.main):
     return results
 
 
-def evaluate_videos(videos, region=None):
+def evaluate_videos(videos, region=None, audios=None, sync_notes=None):
     """Measure each video. A video that cannot be read gets an error entry, not a crash.
 
-    videos: {name: path}. Returns (rows, errors) where errors is {name: message}.
+    videos: {name: path}. audios: optional {name: audio path}; when a name has one, the
+    lip-sync proxy (sync_proxy, not SyncNet) is added. If only the proxy fails, the jitter row
+    is kept with NaN there and the reason goes into sync_notes (a dict) if one is given.
+    Returns (rows, errors) where errors is {name: message}.
     """
     rows, errors = [], {}
     for name, path in videos.items():
         try:
-            rows.append({"name": name, **video_metrics(path, region)})
+            row = {"name": name, **video_metrics(path, region)}
         except (ValueError, OSError) as e:
             errors[name] = str(e)
+            continue
+        if audios and name in audios:
+            try:
+                s = sync_proxy.score_video(path, audios[name], region)
+                row.update(sync_corr=s["sync_corr"], sync_lag=s["sync_lag"])
+            except (ValueError, OSError) as e:
+                row.update(sync_corr=float("nan"), sync_lag="")
+                if sync_notes is not None:
+                    sync_notes[name] = str(e)
+        rows.append(row)
     return rows, errors
 
 
@@ -168,6 +184,8 @@ def main(argv=None, run_main=runner.main):
     failed = {}
     if args.measure_only:
         videos = {p.stem: p for p in sorted(folder.glob("*.mp4"))}
+        audios = {p.stem: p for p in sorted(folder.iterdir())
+                  if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES and p.stem in videos}
     else:
         pairs, unmatched = find_pairs(folder)
         for name in unmatched:
@@ -179,12 +197,16 @@ def main(argv=None, run_main=runner.main):
                         ["--wav2lip-dir", args.wav2lip_dir, "--checkpoint", args.checkpoint], run_main)
         failed = {k: "runner failed" for k, v in made.items() if v is None}
         videos = {k: v for k, v in made.items() if v is not None}
+        audios = {stem: audio for stem, _, audio in pairs}
     if not videos:
         print("error: nothing to measure", file=sys.stderr)
         return 1
 
-    rows, errors = evaluate_videos(videos, tuple(args.region) if args.region else None)
+    sync_notes = {}
+    rows, errors = evaluate_videos(videos, tuple(args.region) if args.region else None, audios, sync_notes)
     failed.update(errors)
+    for name, msg in sync_notes.items():
+        print(f"sync proxy skipped: {name}: {msg}", file=sys.stderr)
     write_csv(rows, out_dir / "results.csv")
     print(format_summary(rows))
     for name, msg in failed.items():
