@@ -1,5 +1,12 @@
-"""Build a contact sheet PNG from result videos: one row of evenly spaced frames per video."""
+"""Build a contact sheet PNG from result videos: one row of evenly spaced frames per video.
+
+Usage:
+  python scripts/make_gallery.py result_a.mp4 result_b.mp4 --out gallery.png
+  python scripts/make_gallery.py eval_out/*.mp4 --frames 4 --width 200
+"""
+import argparse
 import pathlib
+import sys
 
 import cv2
 import numpy as np
@@ -122,3 +129,23 @@ def make_gallery(videos, out, count=5, width=240):
     except OSError as e:
         raise GalleryError(f"{out}: cannot write ({e.strerror})") from e
     return sheet.shape[:2]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("videos", nargs="+")
+    parser.add_argument("--out", default="gallery.png", help="PNG to write (default: %(default)s)")
+    parser.add_argument("--frames", type=int, default=5, help="frames per video (default: %(default)s)")
+    parser.add_argument("--width", type=int, default=240, help="width of each frame in pixels (default: %(default)s)")
+    args = parser.parse_args(argv)
+    try:
+        height, width = make_gallery(args.videos, args.out, args.frames, args.width)
+    except GalleryError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out} ({width}x{height}, {len(args.videos)} video(s))")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
