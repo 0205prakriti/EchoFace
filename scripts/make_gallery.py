@@ -2,6 +2,11 @@
 import pathlib
 
 import cv2
+import numpy as np
+
+GAP = 8               # white space around thumbnails, in pixels
+LABEL = 22            # height of the file name band above each row
+INK = (40, 40, 40)
 
 
 class GalleryError(RuntimeError):
@@ -54,3 +59,66 @@ def sample_frames(path, count, width):
     finally:
         cap.release()
     return frames
+
+
+def fit_label(text, width):
+    """``text`` in plain ASCII, shortened from the left until it fits in ``width`` pixels."""
+    text = text.encode("ascii", "replace").decode()
+
+    def too_wide(t):
+        return cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0] > width
+
+    if not too_wide(text):
+        return text
+    while text and too_wide("..." + text):
+        text = text[1:]
+    return "..." + text
+
+
+def build_sheet(rows, columns):
+    """Lay out ``rows`` of (label, frames) on a white sheet with ``columns`` cells per row.
+
+    All frames must have the same width; heights may differ between videos. A video with
+    fewer frames than ``columns`` leaves the rest of its row white.
+    """
+    if not rows or any(not frames for _, frames in rows):
+        raise ValueError("every row needs at least one frame")
+    width = rows[0][1][0].shape[1]
+    sheet_width = GAP + columns * (width + GAP)
+    height = GAP + sum(LABEL + max(f.shape[0] for f in frames) + GAP for _, frames in rows)
+    sheet = np.full((height, sheet_width, 3), 255, np.uint8)
+    top = GAP
+    for label, frames in rows:
+        cv2.putText(sheet, fit_label(label, sheet_width - 2 * GAP), (GAP, top + LABEL - 7),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, INK, 1, cv2.LINE_AA)
+        top += LABEL
+        for i, frame in enumerate(frames[:columns]):
+            left = GAP + i * (width + GAP)
+            sheet[top:top + frame.shape[0], left:left + width] = frame
+        top += max(f.shape[0] for f in frames) + GAP
+    return sheet
+
+
+def make_gallery(videos, out, count=5, width=240):
+    """Write a contact sheet of ``videos`` to the PNG file ``out`` and return its (height, width).
+
+    Nothing is written if any video cannot be read.
+    """
+    out = pathlib.Path(out)
+    if out.suffix.lower() != ".png":
+        raise GalleryError(f"{out}: the output must be a .png file")
+    if not videos:
+        raise GalleryError("no videos given")
+    if count < 1 or width < 16:
+        raise GalleryError("need at least 1 frame per video and a width of at least 16 pixels")
+    rows = [(pathlib.Path(v).name, sample_frames(v, count, width)) for v in videos]
+    sheet = build_sheet(rows, count)
+    ok, data = cv2.imencode(".png", sheet)
+    if not ok:
+        raise GalleryError(f"{out}: could not encode the PNG")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data.tobytes())
+    except OSError as e:
+        raise GalleryError(f"{out}: cannot write ({e.strerror})") from e
+    return sheet.shape[:2]
