@@ -138,6 +138,17 @@ The proxy columns (`sync_corr`, `sync_lag`) correlate audio loudness with how da
 not SyncNet: see `notes/08_sync_proxy.md`. Run it alone with `python -m src.eval.sync_proxy result.mp4 speech.wav`.
 It has been tested with a fake runner and synthetic videos only, not with real Wav2Lip output.
 
+## Gallery
+
+Make a contact sheet PNG with a few evenly spaced frames from each result video, one row per video:
+
+```bash
+python scripts/make_gallery.py eval_out/anna.mp4 eval_out/ben.mp4 --out gallery.png
+```
+
+`--frames` sets the frames per video (default 5) and `--width` the width of each frame (default 240).
+Check that you have the right to share every face and clip in a sheet before you publish it.
+
 ## How it fits together
 
 ```
@@ -213,7 +224,7 @@ echoface/
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
 │   ├── preprocess/  # audio and photo checks and preparation
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
-├── scripts/      # trace_shapes, jitter measurement, comparison scripts
+├── scripts/      # trace_shapes, jitter measurement, comparisons, gallery
 ├── notes/        # architecture notes and experiments
 ├── tests/        # pytest, CPU only, no weights needed
 ├── docs/         # early access landing page
