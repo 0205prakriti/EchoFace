@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "echoface"
+version = "0.1.0"
+description = "Lip-sync a still photo to speech, built around Wav2Lip."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.0.0",
+    "torchvision",
+    "torchaudio",
+    "opencv-python",
+    "numpy",
+    "librosa",
+    "scipy",
+    "mediapipe",
+    "face-alignment",
+    "tqdm",
+    "matplotlib",
+    "Pillow",
+    "gdown",
+    "tomli; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+demo = ["gradio>=4.0"]
+dev = ["pytest"]
+
+[project.scripts]
+echoface = "src.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
