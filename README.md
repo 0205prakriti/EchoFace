@@ -53,6 +53,18 @@ python -m src.inference.run --photo face.jpg --audio talk.m4a --out result.mp4 -
 python -m src.inference.run --photo face.jpg --audio talk.m4a --out result.mp4 --smooth 0.7
 ```
 
+You can also install the project and use the `echoface` command. It takes the same flags:
+
+```bash
+pip install -e .              # add ".[demo]" for the demo page, ".[dev]" for pytest
+echoface run --photo face.jpg --audio talk.m4a --out result.mp4
+echoface doctor
+echoface demo
+```
+
+`run` is the default, so `echoface --photo face.jpg ...` works as well. The Wav2Lip folder and
+checkpoint are still found relative to where you run it (or through `echoface.toml`).
+
 `--smooth` is the blend weight of the new mouth patch: `1.0` is off, `0.7` is the default,
 `0.5` is very steady. The runner copies the inputs to plain file names, converts the audio to
 16 kHz mono, keeps the first 30 seconds and calls Wav2Lip without a shell.
