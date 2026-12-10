@@ -1,11 +1,22 @@
-"""Checks for things that should not be in a public repository: secrets, private paths,
-large files and scratch files.
+"""Check that the repository is safe to make public.
+
+Looks at the working tree and the whole git history for likely secrets, large files,
+stray scratch files and private paths. Exit code 0 means nothing was found, 1 means
+problems were found and 2 means the check could not run.
+
+It matches known patterns only, so a clean result is not proof that nothing is private.
+
+Usage:
+  python scripts/check_public_ready.py
+  python scripts/check_public_ready.py --max-mb 2
 """
+import argparse
 import fnmatch
 import os
 import pathlib
 import re
 import subprocess
+import sys
 from collections import namedtuple
 
 MAX_MB = 5.0
@@ -166,3 +177,47 @@ def scan_history(root, max_bytes):
     for oid, message in zip(log[::2], log[1::2]):
         findings += check_text(f"commit {oid.decode().strip()} message", message.decode("utf-8", "replace"))
     return findings
+
+
+def _without_location(finding):
+    """The same problem in the tree and in history compares equal."""
+    where = re.sub(r"( @ [0-9a-f]{8})?(:\d+)?$", "", finding.where)
+    return finding.kind, where, finding.detail
+
+
+def check_repository(root, max_mb=MAX_MB):
+    """Return (tree findings, history-only findings) for the repository at ``root``."""
+    top = git(root, "rev-parse", "--show-toplevel").decode("utf-8", "replace").rstrip("\n")
+    max_bytes = int(max_mb * 1e6)
+    tree = scan_tree(top, max_bytes)
+    seen = {_without_location(f) for f in tree}
+    history = [f for f in scan_history(top, max_bytes) if _without_location(f) not in seen]
+    return tree, history
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", default=".", help="repository to check (default: current folder)")
+    parser.add_argument("--max-mb", type=float, default=MAX_MB,
+                        help="largest file allowed, in MB (default: %(default)s)")
+    args = parser.parse_args(argv)
+    try:
+        tree, history = check_repository(args.root, args.max_mb)
+    except CheckError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    for title, findings in (("Working tree", tree), ("History only", history)):
+        if findings:
+            print(f"{title}:")
+            for f in findings:
+                print(f"  [{f.kind}] {f.where}: {f.detail}")
+    total = len(tree) + len(history)
+    if total:
+        print(f"NOT READY: {total} problem(s) found")
+        return 1
+    print("OK: no problems found by these checks")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
