@@ -2,7 +2,10 @@
 large files and scratch files.
 """
 import fnmatch
+import os
+import pathlib
 import re
+import subprocess
 from collections import namedtuple
 
 MAX_MB = 5.0
@@ -87,4 +90,79 @@ def check_content(where, data, max_bytes):
         findings.append(Finding("large file", where, f"{len(data) / 1e6:.1f} MB"))
     if b"\0" not in data[:8192]:
         findings += check_text(where, data.decode("utf-8", "replace"))
+    return findings
+
+
+class CheckError(RuntimeError):
+    """The repository could not be checked."""
+
+
+def git(root, *args, stdin=None):
+    """Output of a git command run in ``root``, as bytes."""
+    try:
+        result = subprocess.run(["git", "-C", str(root), *args], input=stdin, capture_output=True)
+    except OSError as e:
+        raise CheckError(f"could not run git ({e.strerror})") from e
+    if result.returncode != 0:
+        raise CheckError(result.stderr.decode("utf-8", "replace").strip() or f"git {args[0]} failed")
+    return result.stdout
+
+
+def _names(output):
+    return [n.decode("utf-8", "replace") for n in output.split(b"\0") if n]
+
+
+def scan_tree(root, max_bytes):
+    """Check tracked files, and untracked ones that .gitignore would not keep out."""
+    findings = []
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    for path in sorted(set(_names(listed))):
+        file = pathlib.Path(root) / path
+        try:
+            if file.is_symlink():
+                data = os.readlink(file).encode()     # never follow a link out of the repository
+            elif file.is_file():
+                data = file.read_bytes()
+            else:
+                continue                              # deleted but still in the index
+        except OSError as e:
+            raise CheckError(f"{path}: cannot read ({e.strerror})") from e
+        findings += check_name(path) + check_content(path, data, max_bytes)
+    return findings
+
+
+def history_blobs(root):
+    """Yield (short id, path, bytes) for every file version reachable from any ref."""
+    paths = {}
+    for line in git(root, "rev-list", "--all", "--objects").splitlines():
+        oid, _, path = line.partition(b" ")
+        if path:
+            paths[oid] = path.decode("utf-8", "replace")
+    if not paths:
+        return
+    output = git(root, "cat-file", "--batch", stdin=b"".join(oid + b"\n" for oid in paths))
+    position = 0
+    while position < len(output):
+        end = output.index(b"\n", position)
+        oid, kind, size = output[position:end].split()
+        start = end + 1
+        if kind == b"blob":                           # folders are listed too
+            yield oid.decode()[:8], paths[oid], output[start:start + int(size)]
+        position = start + int(size) + 1
+
+
+def scan_history(root, max_bytes):
+    """Check every file name, file version and commit message on all branches and tags."""
+    findings = []
+    if git(root, "rev-parse", "--is-shallow-repository").strip() == b"true":
+        findings.append(Finding("history", "repository",
+                                "shallow clone, older commits were not checked; run git fetch --unshallow"))
+    names = git(root, "log", "--all", "-m", "--no-renames", "--name-only", "--format=", "-z")
+    for path in sorted({n.strip("\n") for n in _names(names)} - {""}):
+        findings += check_name(path)
+    for oid, path, data in history_blobs(root):
+        findings += check_content(f"{path} @ {oid}", data, max_bytes)
+    log = git(root, "log", "--all", "--format=%h%x00%B%x00").split(b"\0")
+    for oid, message in zip(log[::2], log[1::2]):
+        findings += check_text(f"commit {oid.decode().strip()} message", message.decode("utf-8", "replace"))
     return findings
