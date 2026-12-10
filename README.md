@@ -161,6 +161,17 @@ python scripts/make_gallery.py eval_out/anna.mp4 eval_out/ben.mp4 --out gallery.
 `--frames` sets the frames per video (default 5) and `--width` the width of each frame (default 240).
 Check that you have the right to share every face and clip in a sheet before you publish it.
 
+## Before going public
+
+Check the tree and the git history for likely secrets, large files, scratch files and private paths:
+
+```bash
+python scripts/check_public_ready.py
+```
+
+It exits with 1 if it finds something. It matches known patterns only, so also go through
+`notes/release_checklist.md`.
+
 ## How it fits together
 
 ```
@@ -236,7 +247,7 @@ echoface/
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
 │   ├── preprocess/  # audio and photo checks and preparation
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
-├── scripts/      # trace_shapes, jitter measurement, comparisons, gallery
+├── scripts/      # trace_shapes, jitter measurement, comparisons, gallery, release check
 ├── notes/        # architecture notes and experiments
 ├── tests/        # pytest, CPU only, no weights needed
 ├── docs/         # early access landing page
