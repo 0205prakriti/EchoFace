@@ -25,10 +25,14 @@ working, partly working or not started.
 | One-euro smoothing (`--filter one-euro`) | Wired into the runner as a post-process on the finished video. Tested on synthetic videos and measured on the sample video, not in a full run. | `src/inference/smooth_video.py` |
 | Feathered seam (`--feather N`) | Wired into the runner as a post-process on the finished video. Tested and measured on synthetic videos only, not in a full run. | `src/inference/feather_video.py` |
 | Feathered mouth blend | Module, seam metric and comparison script only. Not wired into the Wav2Lip patch. | `src/inference/blend.py` |
+| Local demo app | Page starts and answers on its port. Making a video from it needs the checkpoint. | `src/app/demo.py` |
+| Evaluation harness | Works on finished videos (`--measure-only`). Making videos from pairs needs the checkpoint. | `src/eval/harness.py` |
+| Lip-sync proxy | A rough proxy, not SyncNet. It showed no signal on the sample video (see Results). | `src/eval/sync_proxy.py` |
+| Doctor and config file | Work. | `src/doctor.py`, `src/config.py` |
 | Tests and CI | Tests run on CPU without model weights, on every push. | `tests/`, `.github/workflows/tests.yml` |
 
-Not started: a better generator, a trained sync discriminator, real-time inference, a demo
-app and a batch evaluation harness (see the roadmap).
+Not started: a better generator, a trained sync discriminator and real-time inference (see the
+roadmap).
 
 ## Quick start
 
@@ -71,8 +75,11 @@ checkpoint are still found relative to where you run it (or through `echoface.to
 
 Add `--auto-crop` to crop the copy of the photo to a square around the face and resize it to
 512x512 first; your file is not changed. With several faces the largest one is used. It stops
-with a message if no face is found. The built-in detector needs OpenCV 4.x
-(`pip install "opencv-python<5"`); with OpenCV 5 the flag stops and says it is not available.
+with a message if no face is found. The built-in detector needs OpenCV's Haar cascade, which
+OpenCV 4.x has and the plain OpenCV 5 packages do not (`pip install "opencv-python<5"`). Without
+it the flag stops and says it is not available. `pip install -r requirements.txt` may also pull
+in an OpenCV 5 contrib build that does load the cascade; whether it finds faces as well as 4.x
+was not checked.
 
 Add `--filter one-euro` to smooth the lower face of the finished video with an adaptive filter.
 It adds to `--smooth` (use `--smooth 1.0` for the filter alone) and encodes the video a second
@@ -114,6 +121,9 @@ python -m src.preprocess.photo_check face.jpg
 python -m src.preprocess.audio_check talk.wav
 ```
 
+The audio check reads WAV files only; convert other formats first, for example
+`ffmpeg -i talk.m4a talk.wav`.
+
 Run the tests:
 
 ```bash
@@ -144,11 +154,16 @@ python -m src.eval.harness eval_out/ --measure-only    # re-measure videos you a
 ```
 
 It writes `results.csv` (jitter, acceleration, motion and a lip-sync proxy per video) and prints a mean, median, min and max summary.
-A pair that fails is reported and skipped; the rest still get measured. This needs the Wav2Lip checkpoint like the runner does.
+A pair that fails is reported and skipped; the rest still get measured. Making videos needs the Wav2Lip checkpoint like the
+runner does; `--measure-only` does not.
+
+The default mouth box assumes a face that fills the frame. For other framing pass `--region Y1 Y2 X1 X2` in pixels, and
+check that the box really covers the mouth.
 
 The proxy columns (`sync_corr`, `sync_lag`) correlate audio loudness with how dark the mouth region gets. It is a rough proxy,
 not SyncNet: see `notes/08_sync_proxy.md`. Run it alone with `python -m src.eval.sync_proxy result.mp4 speech.wav`.
-It has been tested with a fake runner and synthetic videos only, not with real Wav2Lip output.
+The runner part has been tested with a fake runner only. The metrics have been run on synthetic videos and on the sample
+video (see Results).
 
 ## Gallery
 
@@ -184,8 +199,9 @@ It exits with 1 if it finds something. It matches known patterns only, so also g
                                  (plain names, 16 kHz      └─ fixed blend of mouth patch
                                   mono, first 30 s)
 
- Optional, on the finished mp4:  --filter one-euro (smooth_video.py)
- Not wired in yet:  blend.py (feathered paste)
+ Optional, on the finished mp4:  --feather N         (feather_video.py)
+                                 --filter one-euro   (smooth_video.py)
+ Not wired in yet:  feathered paste inside Wav2Lip (blend.feather_paste)
 ```
 
 The checks print warnings only. They never stop a run.
@@ -233,8 +249,9 @@ was not measured. Judging real-photo quality by eye has not been done.
 - [ ] Phase 4: Train a SyncNet-style sync discriminator (needs dataset access)
 - [ ] Phase 5: Real-time inference (needs measurements on a real GPU)
 
-Next small steps: a batch evaluation harness, wiring the feathered paste
-into the runner, and measuring lip sync at each smoothing setting.
+Next small steps: a full run of the post-processes with the checkpoint, placing the mouth box
+from face detection instead of fixed fractions, and measuring lip sync with SyncNet at each
+smoothing setting.
 
 ## Repository layout
 ```
@@ -243,7 +260,7 @@ echoface/
 ├── src/
 │   ├── config.py    # optional echoface.toml settings
 │   ├── app/         # local Gradio demo
-│   ├── eval/        # evaluation harness (jitter CSV)
+│   ├── eval/        # evaluation harness and lip-sync proxy
 │   ├── inference/   # runner, Wav2Lip patch, smoothing, blend
 │   ├── preprocess/  # audio and photo checks and preparation
 │   └── models/      # adapted from Wav2Lip (non-commercial, study only)
@@ -252,7 +269,7 @@ echoface/
 ├── tests/        # pytest, CPU only, no weights needed
 ├── docs/         # early access landing page
 ├── samples/      # example outputs
-└── checkpoints/  # model weights (not tracked)
+└── Wav2Lip/      # cloned by the runner, with its checkpoints (not part of this repo)
 ```
 
 ## Licensing
