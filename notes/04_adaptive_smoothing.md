@@ -10,6 +10,9 @@ The fixed blend in `--smooth_alpha` smooths every frame the same amount, so it f
 - Metrics are the same as in note 03. `mc` is the filter's min_cutoff in Hz, `b` is beta.
 
 ## Results
+The default region used here sits mostly below the mouth on this video; `09_sample_evaluation.md`
+repeats the comparison on a box around the mouth.
+
 
 | Filter | Jitter | Accel | Motion | Jitter / motion |
 |---|---|---|---|---|

@@ -35,4 +35,5 @@ audio is noise whose loudness follows a pattern. No real Wav2Lip output and no r
 - Lighting changes, or a mouth that is already dark in the photo, change the mouth curve without any
   lip movement.
 - Flat audio or a flat mouth gives NaN, not zero.
-- Not verified on real Wav2Lip videos or real speech (no weights or speech in this environment).
+- On the sample Wav2Lip video it could not tell the matching audio from shifted audio, see
+  `09_sample_evaluation.md`.

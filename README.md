@@ -223,14 +223,27 @@ synthetic cartoon face and 6 seconds of synthetic speech-like audio, 147 frames.
 
 Smoothing steadies the mouth but also flattens its movement.
 
-**One-euro vs fixed blend** (`notes/04_adaptive_smoothing.md`): applied after the fact to the
-baseline sample video (508 frames).
+**Sample video** (`notes/09_sample_evaluation.md`): the evaluation harness on the baseline
+sample video (508 frames), with a mouth box chosen by eye.
+
+| Video | Jitter | Motion | Jitter / motion | Sync proxy |
+|---|---|---|---|---|
+| baseline | 6.035 | 30.857 | 0.196 | 0.073 |
+| re-encode only | 5.835 | 30.775 | 0.190 | 0.073 |
+| `--filter one-euro` post-process | 4.360 | 29.932 | 0.146 | 0.063 |
+
+The head and hands move in this video, so the numbers include more than the mouth. The sync
+proxy is no better than for shifted, unrelated audio (-0.222 to 0.239), so it tells us nothing
+about lip sync here.
+
+**One-euro vs fixed blend** (same note): applied after the fact to the mouth box of the same
+video.
 
 | Filter | Jitter | Motion | Jitter / motion |
 |---|---|---|---|
-| none | 4.310 | 27.911 | 0.154 |
-| blend alpha 0.7 | 3.454 | 27.107 | 0.127 |
-| one-euro mc 1.0 b 0.05 | 3.080 | 26.994 | 0.114 |
+| none | 6.035 | 30.857 | 0.196 |
+| blend alpha 0.7 | 4.779 | 30.168 | 0.158 |
+| one-euro mc 1.0 b 0.05 | 4.257 | 29.921 | 0.142 |
 
 At about the same movement the one-euro filter has less jitter than the fixed blend.
 
@@ -239,7 +252,8 @@ box border drops from 80.02 (hard paste) to 1.60 with any feather above 0 pixels
 
 **Limits:** these runs use one video or one synthetic face each, one run per setting, and no
 real photos. The metrics measure pixel change, not how natural the mouth looks, and lip sync
-was not measured. Judging real-photo quality by eye has not been done.
+has not been measured with anything better than the proxy above. Judging real-photo quality by
+eye has not been done.
 
 ## Roadmap
 - [x] Phase 1: Wav2Lip baseline (pretrained inference)

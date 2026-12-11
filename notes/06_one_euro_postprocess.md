@@ -14,7 +14,8 @@ was run on that file with `smooth_video.smooth_file`; "re-encode only" is
 `smooth_video.rewrite_video` with a transform that changes nothing. Metrics come from
 `src.eval.harness.video_metrics`.
 
-Mouth region (default of `scripts/measure_mouth_jitter.py`):
+Default region of `scripts/measure_mouth_jitter.py` (on this video it sits mostly below the
+mouth, see `09_sample_evaluation.md`):
 
 | Video | Jitter | Accel | Motion | Jitter / motion |
 |---|---|---|---|---|
