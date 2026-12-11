@@ -33,7 +33,7 @@ A scheduled run picks the **first unchecked item** below, builds it, tests it, t
 - [x] **18. Gallery script.** `scripts/make_gallery.py` builds a contact sheet PNG of frames from result videos for the README. Tests use synthetic videos.
 - [x] **19. Packaging.** `pyproject.toml` with an `echoface` console command and `demo` and `dev` extras. A test checks the entry point resolves.
 - [x] **20. Public-readiness check.** `scripts/check_public_ready.py` scans the tree and history for secrets, large files, stray scratch files and private paths, and exits non-zero on problems. Add `notes/release_checklist.md`.
-- [ ] **21. Final polish.** Update the README results from the evaluation harness (measured numbers only), add `CHANGELOG.md` for v0.1.0, and make sure every README command still works. Do not tag or publish.
+- [x] **21. Final polish.** Update the README results from the evaluation harness (measured numbers only), add `CHANGELOG.md` for v0.1.0, and make sure every README command still works. Do not tag or publish.
 
 ## Needs the owner (not for scheduled runs)
 Target: final product public by Dec 18. The owner is available until Dec 9 and away Dec 10-18, so the items below are best done by Dec 9.
