@@ -286,6 +286,9 @@ echoface/
 └── Wav2Lip/      # cloned by the runner, with its checkpoints (not part of this repo)
 ```
 
+## Changes
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Licensing
 `src/models/` is adapted from [Wav2Lip](https://github.com/Rudrabha/Wav2Lip), which allows
 personal, research and non-commercial use only. It is included here for study. Any commercial
